@@ -1,0 +1,50 @@
+name: Publish Docker Hub images
+on:
+  workflow_dispatch:
+    inputs:
+      namespace:
+        description: Docker Hub username
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOCKERHUB_USER: ${{ inputs.namespace }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Docker Hub settings
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [[ ! "$DOCKERHUB_USER" =~ ^[a-z0-9][a-z0-9._-]{1,39}$ ]]; then
+            echo 'Invalid Docker Hub namespace' >&2
+            exit 1
+          fi
+          if [[ ! "$DOCKERHUB_TOKEN" =~ ^dckr_pat_[a-zA-Z0-9_-]+$ ]]; then
+            echo 'DOCKERHUB_TOKEN must contain only the full Docker Hub access token.' >&2
+            exit 1
+          fi
+      - name: Sign in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ inputs.namespace }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Initialize Compose environment
+        id: init-env
+        run: bash scripts/init-env.sh
+      - name: Build and publish the three 1.0 images
+        run: bash scripts/publish-images.sh
+      - name: Verify the registry distribution
+        env:
+          COMPOSE_FILE: docker-compose.yml:docker-compose.registry.yml
+        run: |
+          docker compose pull
+          docker compose up --no-build -d --wait --scale print-orders=2
+          CHECK_REPLICAS=1 bash scripts/check.sh
+      - name: Shut down
+        if: always() && steps.init-env.outcome == 'success'
+        run: docker compose -f docker-compose.yml -f docker-compose.registry.yml down
