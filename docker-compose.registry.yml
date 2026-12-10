@@ -1,0 +1,7 @@
+services:
+  clients:
+    image: ${DOCKERHUB_USER:?Set DOCKERHUB_USER in .env}/printing-clients:1.0
+  print-orders:
+    image: ${DOCKERHUB_USER:?Set DOCKERHUB_USER in .env}/printing-print-orders:1.0
+  notify:
+    image: ${DOCKERHUB_USER:?Set DOCKERHUB_USER in .env}/printing-notify:1.0
