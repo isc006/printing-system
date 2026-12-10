@@ -18,9 +18,15 @@ jobs:
       - name: Check runtime users and published ports
         run: |
           for service in clients print-orders notify; do
-            test "$(docker compose exec -T "$service" whoami)" = app
-            test -z "$(docker compose port "$service" 8080 2>/dev/null || true)"
-            printf '%s: app user, internal port\n' "$service"
+            containers=$(docker compose ps -q "$service")
+            test -n "$containers"
+            while IFS= read -r container; do
+              run_user=$(docker exec "$container" id -un)
+              bindings=$(docker inspect --format '{{json .HostConfig.PortBindings}}' "$container")
+              printf '%s: user=%s, host port bindings=%s\n' "$service" "$run_user" "$bindings"
+              test "$run_user" = app
+              [[ "$bindings" == '{}' || "$bindings" == 'null' ]]
+            done <<< "$containers"
           done
           docker compose ps
       - name: Check HTTP, Redis, notification, gateway and PostgreSQL volume
