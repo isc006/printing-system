@@ -1,5 +1,6 @@
 package ru.ithub.app;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +17,7 @@ public class PrintOrderController {
     private final PrintOrderRepository repository;
     private final StringRedisTemplate redis;
     private final RestTemplate restTemplate;
+    private final ObjectMapper mapper = new ObjectMapper();
 
     @Value("${services.clients-url}")
     private String clientsUrl;
@@ -31,13 +33,19 @@ public class PrintOrderController {
     }
 
     @GetMapping
-    public List<PrintOrder> list() {
-        return repository.findAll();
+    public List<PrintOrder> list() throws Exception {
+        String cached = redis.opsForValue().get("print-orders:all");
+        if (cached != null) {
+            return mapper.readValue(cached,
+                    mapper.getTypeFactory().constructCollectionType(List.class, PrintOrder.class));
+        }
+        List<PrintOrder> orders = repository.findAll();
+        redis.opsForValue().set("print-orders:all", mapper.writeValueAsString(orders));
+        return orders;
     }
 
     @PostMapping
     public ResponseEntity<?> create(@RequestBody PrintOrder order) {
-        // 1. Проверяем, что клиент существует
         try {
             String url = clientsUrl + "/api/clients/" + order.getClientId();
             Map<?, ?> client = restTemplate.getForObject(url, Map.class);
@@ -50,10 +58,8 @@ public class PrintOrderController {
                     .body(Map.of("error", "Клиент не найден: " + e.getMessage()));
         }
 
-        // 2. Сохраняем заказ
         PrintOrder saved = repository.save(order);
 
-        // 3. Отправляем уведомление
         try {
             String message = "Новый заказ печати №" + saved.getId()
                     + " — " + saved.getProduct()
@@ -64,12 +70,10 @@ public class PrintOrderController {
                     Map.class
             );
         } catch (Exception e) {
-            // уведомление не критично — просто игнорируем ошибку
+            // уведомление не критично
         }
 
-        // 4. Сбрасываем кэш списка
         redis.delete("print-orders:all");
-
         return ResponseEntity.ok(saved);
     }
 }
