@@ -1,0 +1,71 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: printing
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  notify-service:
+    build: ./notify-service
+    image: ${DOCKERHUB_USER}/printing-notify:1.0
+    expose:
+      - "8083"
+
+  clients-service:
+    build: ./clients-service
+    image: ${DOCKERHUB_USER}/printing-clients:1.0
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - "8081"
+
+  print-orders-service:
+    build: ./print-orders-service
+    image: ${DOCKERHUB_USER}/printing-print-orders:1.0
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clients-service:
+        condition: service_started
+      notify-service:
+        condition: service_started
+    expose:
+      - "8082"
+    deploy:
+      replicas: 2
+
+  gateway:
+    build: ./gateway
+    image: ${DOCKERHUB_USER}/printing-gateway:1.0
+    ports:
+      - "8080:8080"
+    depends_on:
+      - clients-service
+      - print-orders-service
+      - notify-service
+
+volumes:
+  pgdata:
