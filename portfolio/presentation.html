@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Типография — презентация</title>
+<style>
+  body { margin: 0; font-family: Arial, sans-serif; background: #111; color: #fff; }
+  .slide {
+    width: 100vw; height: 100vh; display: flex; flex-direction: column;
+    justify-content: center; align-items: center; text-align: center;
+    padding: 40px; box-sizing: border-box; page-break-after: always;
+  }
+  h1 { font-size: 48px; margin: 0 0 20px; }
+  h2 { font-size: 36px; margin: 0 0 20px; color: #6cf; }
+  p, li { font-size: 24px; line-height: 1.5; }
+  ul { text-align: left; max-width: 900px; }
+  .small { font-size: 18px; color: #aaa; }
+  code { background: #222; padding: 2px 6px; border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<div class="slide">
+  <h1>Типография</h1>
+  <p>Система заказов печати — 3 сервиса за API Gateway</p>
+  <p class="small">Мамин Марат Сулейманович · ЗПЗ.24 · Введение в DevSecOps · 2026</p>
+</div>
+
+<div class="slide">
+  <h2>Задача</h2>
+  <ul>
+    <li>Принимать заказы на печать через API</li>
+    <li>Проверять, что клиент существует</li>
+    <li>Уведомлять службу курьеров</li>
+    <li>Кэшировать список заказов</li>
+  </ul>
+</div>
+
+<div class="slide">
+  <h2>Архитектура</h2>
+  <ul>
+    <li>Клиент → API Gateway (nginx :8080)</li>
+    <li>/api/clients → clients-service (:8081) → PostgreSQL</li>
+    <li>/api/print-orders → print-orders-service ×2 (:8082) → PostgreSQL + Redis</li>
+    <li>/api/notifications → notify-service (:8083) → лог</li>
+  </ul>
+</div>
+
+<div class="slide">
+  <h2>Ключевые решения</h2>
+  <ul>
+    <li>API Gateway: лимит 5 запросов/с, 404 на чужие адреса</li>
+    <li>print-orders: проверка клиента, уведомление, кэш Redis</li>
+    <li>2 реплики print-orders — балансировка</li>
+    <li>Данные в volume PostgreSQL — сохранность после перезапуска</li>
+  </ul>
+</div>
+
+<div class="slide">
+  <h2>DevSecOps</h2>
+  <ul>
+    <li>Секреты только в <code>.env</code> (права 600), в git не попадает</li>
+    <li>Multi-stage сборка образов</li>
+    <li>CI в GitHub Actions</li>
+    <li>Чек-лист безопасности в <code>SECURITY.md</code></li>
+  </ul>
+</div>
+
+<div class="slide">
+  <h2>Проверка</h2>
+  <ul>
+    <li><code>./scripts/check.sh</code> — все 6 проверок пройдены</li>
+    <li>Gateway, клиент, заказ, уведомление, кэш Redis, 404</li>
+    <li>Лимит 5 r/s подтверждён (200 → 503)</li>
+    <li>Данные сохраняются после <code>docker compose down/up</code></li>
+  </ul>
+</div>
+
+<div class="slide">
+  <h2>Итоги</h2>
+  <ul>
+    <li>Система работает в Docker Compose</li>
+    <li>Образы опубликованы в Docker Hub</li>
+    <li>CI настроен, релиз v1.0.0</li>
+    <li>Репозиторий: github.com/isc006/printing-system</li>
+  </ul>
+</div>
+
+</body>
+</html>
