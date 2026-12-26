@@ -44,6 +44,11 @@ public class PrintOrderController {
         return orders;
     }
 
+    @GetMapping("/{id}")
+    public PrintOrder get(@PathVariable Long id) {
+        return repository.findById(id).orElse(null);
+    }
+
     @PostMapping
     public ResponseEntity<?> create(@RequestBody PrintOrder order) {
         try {
@@ -75,5 +80,31 @@ public class PrintOrderController {
 
         redis.delete("print-orders:all");
         return ResponseEntity.ok(saved);
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<PrintOrder> update(@PathVariable Long id, @RequestBody PrintOrder order) {
+        return repository.findById(id)
+                .map(existing -> {
+                    existing.setClientId(order.getClientId());
+                    existing.setProduct(order.getProduct());
+                    existing.setPaper(order.getPaper());
+                    existing.setCopies(order.getCopies());
+                    existing.setReady(order.getReady());
+                    PrintOrder saved = repository.save(existing);
+                    redis.delete("print-orders:all");
+                    return ResponseEntity.ok(saved);
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        if (!repository.existsById(id)) {
+            return ResponseEntity.notFound().build();
+        }
+        repository.deleteById(id);
+        redis.delete("print-orders:all");
+        return ResponseEntity.noContent().build();
     }
 }
